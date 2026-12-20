@@ -1,0 +1,20 @@
+{
+  "name": "GOLDEN FELT — 가짜 칩 카지노",
+  "short_name": "GOLDEN FELT",
+  "description": "진짜 돈이 아닌 게임용 칩으로 즐기는 가짜 카지노. 뒷방에서 칩을 벌고 친구와 랭킹·위치·같이 게임을 해요.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0d0b",
+  "theme_color": "#0a0d0b",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
