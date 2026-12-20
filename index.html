@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>GOLDEN FELT — 가짜 칩 카지노</title>
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0a0d0b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GOLDEN FELT">
 <link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <script src="lib/leaflet/leaflet.js"></script>
 <script src="lib/supabase.js"></script>
@@ -808,6 +815,12 @@ body{padding-bottom:58px;}
     </div>
     <p class="authNote">칩은 진짜 돈이 아니고, 위치는 마지막 1개만 저장돼요. 이동 경로는 기록 안 해요.</p>
   </div>
+  <div id="appInstallBox" class="acctCard" style="margin-top:14px; text-align:center">
+    <div style="font-weight:800; color:var(--gold2); margin-bottom:6px">앱으로 설치</div>
+    <a id="btnApk" class="goldBtn" href="goldenfelt.apk" download="goldenfelt.apk" style="display:block; text-decoration:none">앱으로 설치 (안드로이드)</a>
+    <p class="authNote" id="apkNote" style="text-align:left">받은 파일을 열고, "출처를 알 수 없는 앱 설치"를 이번 한 번 허용하면 설치돼요. 앱에서는 푸시 알림이 안 와요(앱을 켜 둔 동안의 알림은 와요).</p>
+    <p class="authNote" id="iosNote" style="text-align:left; display:none">아이폰은 APK를 쓸 수 없어요. 사파리 아래 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 설치돼요.</p>
+  </div>
 </div>
 
 <!-- ===================== 하단 탭바 ===================== -->
@@ -846,6 +859,7 @@ body{padding-bottom:58px;}
   <div class="modal">
     <h3>기록 · 설정</h3>
     <div id="statRows"></div>
+    <button class="mbtn" id="btnInstall" style="display:none" onclick="installApp()">앱으로 설치하기</button>
     <button class="mbtn ghost" id="btnSound" onclick="toggleSound()">소리: 켜짐</button>\n    <button class="mbtn ghost" onclick="closeOv('ov-stats'); S.tourDone=false; startTour()">처음 안내 다시 보기</button>
     <br><button style="margin-top:14px;font-size:11px;color:#8a5f5f;text-decoration:underline" onclick="askReset()">전체 초기화...</button>
     <button class="mbtn ghost" onclick="closeOv('ov-stats')">닫기</button>
@@ -1014,10 +1028,10 @@ function renderBal(instant){
   })(t0);
 }
 function addChips(n){ if(n>0) S.totalEarned = (S.totalEarned||0) + Math.floor(n); S.chips = Math.max(0, Math.floor(S.chips + n)); renderBal(); save(); }
-function toast(msg){
+function toast(msg, ms){
   const t = document.getElementById("toast");
   t.textContent = msg; t.style.display = "block";
-  clearTimeout(t._tm); t._tm = setTimeout(()=> t.style.display = "none", 2300);
+  clearTimeout(t._tm); t._tm = setTimeout(()=> t.style.display = "none", ms || 2300);
 }
 
 /* ================= 소리 (WebAudio) ================= */
@@ -2185,6 +2199,16 @@ document.addEventListener("keydown", (e)=>{
   }
   if(e.code === "Escape" && cur!=="lobby") go("lobby");
 });
+/* 안드로이드 앱의 뒤로 버튼: 처리했으면 true, 더 갈 곳이 없으면 false */
+window.appBack = ()=>{
+  const sheet = document.querySelector("#sheetHost .overlay"); if(sheet){ closeSheet(); return true; }
+  const ov = document.querySelector(".overlay.on"); if(ov && ov.id!=="ov-onboard"){ ov.classList.remove("on"); return true; }
+  if(typeof curTab!=="undefined" && curTab!=="game"){ goTab("game"); return true; }
+  if(cur==="mrou"){ leaveMRou(); return true; }
+  if(cur==="mbj"){ leaveMBJ(); return true; }
+  if(cur!=="lobby"){ go("lobby"); return true; }
+  return false;
+};
 
 
 /* ######################################################
@@ -2193,12 +2217,14 @@ document.addEventListener("keydown", (e)=>{
 
 /* ---------- 설정: 수파베이스 프로젝트 만들고 세 줄 채우기. 비우면 로그인 시 "구경 모드" ---------- */
 const CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
-  VAPID_PUBLIC_KEY: ""
+  SUPABASE_URL: "https://bfppgebnbolmxobcuxky.supabase.co",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJmcHBnZWJuYm9sbXhvYmN1eGt5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3NDQ3NDYsImV4cCI6MjExMzMyMDc0Nn0.TRwxjNNu4JWcQcTetHgGSM6s1Cq3B5fbGu46Jl9QNx0",
+  VAPID_PUBLIC_KEY: "BJZ3wWKf9RYASF92F_3SNe63ObKzsozsGZkI3c7gqXgHqv3_FEI6rmqMLWeEx2qCsTNLkEgnAHqunkZZxSB2aPU",
+  FN_ACCOUNT: "swift-endpoint",   // 계정 함수(account) 주소 이름
+  FN_PUSH: "push"                 // 푸시 함수 주소 이름
 };
 const EMAIL_DOMAIN = "groomap.app";   // 그루맵 계정을 그대로 쓰려면 반드시 같아야 함
-const DEMO = !CONFIG.SUPABASE_URL;
+const DEMO = !(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
 const sb = DEMO ? null : supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
 let me = null;              // 로그인한 내 프로필 {id, nickname, status_msg, avatar, ghost_until}
 let ONLINE = false;         // 로그인 상태 (DEMO 구경 모드 포함)
@@ -2326,7 +2352,7 @@ function bindAuth(){
           <button class="goldBtn" onclick="closeSheet()">적어 뒀어요</button></div>`);
       } else if(authMode==="recover"){
         const code = $q("#aExtra").value.trim();
-        const {data, error} = await sb.functions.invoke("account",{body:{action:"reset", nickname:nick, code, new_password:pw}});
+        const {data, error} = await sb.functions.invoke(CONFIG.FN_ACCOUNT,{body:{action:"reset", nickname:nick, code, new_password:pw}});
         if(error || (data && data.error)) return err("복구 실패: 닉네임이나 코드가 틀렸어요.");
         toast("비밀번호를 바꿨어요. 로그인하세요."); setAuthMode("login"); return;
       }
@@ -2401,7 +2427,7 @@ function renderPushBtn(){
   const on = ("Notification" in window) && Notification.permission==="granted";
   b.textContent = on ? "켜짐" : "꺼짐";
 }
-if("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 try{ const u = new URL(location.href); if(u.searchParams.get("respond")) history.replaceState({}, "", "."); }catch(e){}
 function enterOnline(isDemo){
   document.getElementById("authBox").style.display = "none";
@@ -2494,7 +2520,7 @@ async function createMeetPin(latlng){
     const {data, error} = await sb.from("meeting_pins").insert({creator:me.id, name, lat:latlng.lat, lng:latlng.lng}).select().single();
     if(error) return toast("핀 만들기 실패: "+error.message);
     meetPins.push(data); renderMeetPins(); toast("약속 핀을 꽂고 친구들에게 알렸어요");
-    sb.functions.invoke("push",{body:{type:"pin", pin_name:name}}).catch(()=>{});
+    sb.functions.invoke(CONFIG.FN_PUSH,{body:{type:"pin", pin_name:name}}).catch(()=>{});
   };
 }
 window.deleteMeetPin = async id=>{ closeSheet(); if(!DEMO) await sb.from("meeting_pins").delete().eq("id",id); meetPins = meetPins.filter(p=>p.id!==id); renderMeetPins(); };
@@ -2541,7 +2567,7 @@ async function askWhere(f){
   const {error} = await sb.from("location_requests").insert({from_user:me.id, to_user:f.id});
   if(error) return toast(error.message.includes("rate") ? "너무 자주 물어봤어요. 잠시 뒤에요." : "요청 실패: "+error.message);
   toast(`${f.nickname}에게 물어봤어요. 응답이 오면 지도에 떠요.`);
-  sb.functions.invoke("push",{body:{type:"where", target:f.id}}).catch(()=>{});
+  sb.functions.invoke(CONFIG.FN_PUSH,{body:{type:"where", target:f.id}}).catch(()=>{});
 }
 async function answerPendingRequests(how){
   if(DEMO) return;
@@ -2844,7 +2870,7 @@ function bindAcct(){
     back.querySelector("#delOk").onclick = async()=>{
       if(back.querySelector("#delConfirm").value!=="탈퇴") return toast('"탈퇴"라고 입력해 주세요');
       if(DEMO){ closeSheet(); return toast("구경 모드예요"); }
-      const {error} = await sb.functions.invoke("account",{body:{action:"delete"}});
+      const {error} = await sb.functions.invoke(CONFIG.FN_ACCOUNT,{body:{action:"delete"}});
       if(error) return toast("실패했어요. 잠시 뒤 다시 해 보세요.");
       await sb.auth.signOut(); location.reload();
     };
@@ -3182,6 +3208,21 @@ function renderOther(p){
   }).join("");
 }
 
+/* ================= 앱 설치 (PWA) ================= */
+let installEvt = null;
+const isStandalone = ()=>matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+function renderInstallBtn(){
+  const b = document.getElementById("btnInstall"); if(!b) return;
+  b.style.display = (!isStandalone() && (installEvt || isIOS)) ? "" : "none";
+}
+window.addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); installEvt = e; renderInstallBtn(); });
+window.addEventListener("appinstalled", ()=>{ installEvt = null; renderInstallBtn(); toast("홈 화면에 설치했어요"); });
+window.installApp = async ()=>{
+  if(installEvt){ installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; renderInstallBtn(); if(r.outcome!=="accepted") toast("설치를 취소했어요"); return; }
+  if(isIOS) toast("사파리 아래 공유 버튼 → '홈 화면에 추가'를 누르세요", 5000);
+};
+
 /* ================= 시작 ================= */
 load();
 buildLobby(); buildTicker(); renderJackpot();
@@ -3199,6 +3240,13 @@ if(!DEMO) bootOnline().catch(e=>console.warn("boot fail", e));
 setInterval(()=>{ document.getElementById("togetherSec").style.display = ONLINE ? "block" : "none"; }, 1500);
 window.addEventListener("beforeunload", ()=>{ try{ if(walletDirty) flushWallet(); }catch(e){} });
 if(!S.onboarded) document.getElementById("ov-onboard").classList.add("on");
+renderInstallBtn();
+(function(){
+  const inApk = location.host === "appassets.androidplatform.net";
+  const box = document.getElementById("appInstallBox");
+  if(inApk || isStandalone()){ box.style.display = "none"; return; }
+  if(isIOS){ document.getElementById("btnApk").style.display = "none"; document.getElementById("apkNote").style.display = "none"; document.getElementById("iosNote").style.display = ""; }
+})();
 save();
 </script>
 </body>
