@@ -3616,7 +3616,7 @@ async function loadWallet(){
     if(r && r.error) console.warn("wallet create fail", r.error.message);
     S.chips = 100; S.totalEarned = 0; S.prestige = 0; S.bestStreak = 0;
   } else {
-    S.chips = data.chips; S.totalEarned = data.total_earned; S.prestige = data.prestige||0; S.bestStreak = data.best_streak||0;
+    S.chips = data.chips; S.totalEarned = data.total_earned; S.prestige = data.prestige||0; S.bestStreak = data.best_streak||0; if(data.rank_at) S.lastRankAt = data.rank_at;
     if(data.stats) S.stats = Object.assign(structuredClone(DEFAULTS.stats), data.stats);
     /* 꺼져 있는 동안 관리자가 코인을 바꿨으면 들어올 때 한 번 보여 줌 */
     if(data.special_at && data.special_at !== S.lastSpecial){
@@ -3761,7 +3761,7 @@ async function bootOnline(){
   await soft(loadFriendsO);
   enterOnline(false);
   subscribeRealtimeO();
-  joinPresence(); joinBigWin();
+  joinPresence(); joinBigWin(); nameAskCheck();
   await soft(loadChat);
   if(("Notification" in window) && Notification.permission==="granted") subscribePush();
   setTimeout(()=>claimTourney().catch(()=>{}), 2500);
@@ -3974,6 +3974,7 @@ function subscribeRealtimeO(){
     })
     .on("postgres_changes",{event:"UPDATE",schema:"public",table:"casino_wallets",filter:`user_id=eq.${me.id}`}, pay=>{
       const n = pay.new || {};
+      if(n.rank_at && n.rank_at !== S.lastRankAt){ S.lastRankAt = n.rank_at; S.totalEarned = n.total_earned||0; save(); renderRank(); refreshBetbars(); snd.win(); toast("등급이 " + RANKS[rankIdx()].nm + "(으)로 바뀌었어요!", 3500); }
       if(n.special_at && n.special_at !== S.lastSpecial){ S.lastSpecial = n.special_at; save(); showSpecial(n.special_delta, n.chips); }
     })
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"casino_chat"}, pay=>{
@@ -6412,7 +6413,7 @@ function evCdHtml(){ return '<div class="evCd" data-notx><div><b data-c="d">0</b
 function evOpenTxt(){ const t = evOpenAt(), d = evDate(t), k = new Date(t + 9*3600e3), h = k.getUTCHours(), m = k.getUTCMinutes(); return evMD(d) + " " + (h===0&&m===0 ? "0시" : h + "시" + (m ? " " + m + "분" : "")); }
 function evRender(){
   const el = document.getElementById("evSec"); if(!el) return;
-  const pv = EV_PREVIEW ? '<div class="evPv"><button onclick="evFinal(5)">카운트다운 보기</button><button onclick="evGrand()">오픈 효과 보기</button></div>' : "";
+  const pv = EV_PREVIEW ? '<div class="evPv"><button onclick="evFinal(5)">카운트다운 보기</button><button onclick="evGrand()">오픈 효과 보기</button><button onclick="nameAskPopup()">이름 묻기 보기</button></div>' : "";
   if(!evStarted()){
     el.innerHTML = `<div class="evSoon"><div class="evSoonT"><small>COMING SOON</small><b>특별 게임 13개가 열려요</b><span>${evOpenTxt()}에 공개</span></div>${evCdHtml()}
       <div class="evStrip">${EV_IDS.map(id=>`<i>${EV_IC[id]}</i>`).join("")}</div><p>날씨, 장소, 특별한 날에만 열리는 게임이에요. 이기면 번 만큼의 2배를 받아요.</p></div>`;
@@ -6688,6 +6689,45 @@ function evBoot(){
   setTimeout(evAutoLocate, 2500); setInterval(evAutoLocate, 60000);
   document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ evSync(); evAutoLocate(); } });
 }
+
+/* ================= 이름 묻기: 관리자가 회원표에서 ask_name을 체크한 사람에게만 ================= */
+let nameAskOn = false, nameAskLater = 0;
+async function nameAskCheck(){
+  if(DEMO || !ONLINE || document.hidden) return;
+  try{ const {data, error} = await sb.rpc("my_name_ask"); nameAskOn = !error && data === true; }catch(e){}
+  nameAskTry();
+}
+function nameAskTry(){
+  if(!nameAskOn || Date.now() < nameAskLater || evEl("evGate") || evFinalOn || evGrandOn || evEl("renew").classList.contains("on") || evBusyUi()) return;
+  nameAskPopup();
+}
+function nameAskPopup(){
+  const back = openSheet(`<div style="text-align:center"><div class="evShT">이름을 알려 주세요</div>
+    <p class="authNote">적은 이름은 닉네임이 되고, 친구들에게 보여요.</p>
+    <input class="inp2" id="naIn" maxlength="16" placeholder="이름 (2~16자)" autocomplete="off" aria-label="이름">
+    <p class="authNote" id="naErr" role="alert" style="min-height:20px"></p>
+    <button class="goldBtn" id="naGo">확인</button><button class="lineBtn" onclick="closeSheet()">나중에</button></div>`);
+  nameAskLater = Date.now() + 10*60000;      /* 닫으면 10분 뒤나 다음에 들어올 때 다시 물어봄 */
+  const inp = back.querySelector("#naIn"), go = back.querySelector("#naGo"), err = t=>{ back.querySelector("#naErr").textContent = t; };
+  inp.addEventListener("keydown", e=>{ if(e.key === "Enter" && !e.isComposing) go.click(); });
+  setTimeout(()=>inp.focus(), 60);
+  go.onclick = async ()=>{
+    const v = inp.value.trim().replace(/\s+/g, " ");
+    if(v.length < 2 || v.length > 16) return err("2~16자로 적어 주세요.");
+    go.disabled = true; err("");
+    let r = "ok";
+    if(!DEMO){ try{ const {data, error} = await sb.rpc("submit_my_name", {p_name:v}); r = error ? "fail" : data; }catch(e){ r = "fail"; } }
+    go.disabled = false;
+    if(r === "taken") return err("이미 다른 사람이 쓰는 이름이에요. 조금 다르게 적어 주세요.");
+    if(r === "length") return err("2~16자로 적어 주세요.");
+    if(r === "closed"){ nameAskOn = false; closeSheet(); return; }
+    if(r !== "ok") return err("저장하지 못했어요. 잠시 뒤 다시 해 보세요.");
+    nameAskOn = false; if(me){ me.display_name = v; me.nickname = v; renderAcct(); }
+    closeSheet(); snd.win(); toast("닉네임을 '" + v + "'(으)로 정했어요");
+  };
+}
+setInterval(nameAskCheck, 60000); setInterval(nameAskTry, 2000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) nameAskCheck(); });
 
 /* ================= 두 모드: 밝은 모드(포인트 · 운 게임) / 어두운 모드(코인 · 원래 카지노 게임) ================= */
 const MODE_KEY = "gf_mode";
